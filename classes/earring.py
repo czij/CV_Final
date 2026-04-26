@@ -69,10 +69,10 @@ class EarringTryOn:
         y_right = int(ry)
 
         # ===== overlay =====
-        if 0 <= x_left < w and 0 <= y_left < h:
+        if 0 <= x_left and 0 <= y_left and x_left + size < w and y_left + left_h < h:
             frame = overlay_image(frame, self.left_img, x_left, y_left, size, left_h)
 
-        if 0 <= x_right < w and 0 <= y_right < h:
+        if 0 <= x_right and 0 <= y_right and x_right + size < w and y_right + right_h < h:
             frame = overlay_image(frame, self.right_img, x_right, y_right, size, right_h)
 
         return frame
