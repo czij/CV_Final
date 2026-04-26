@@ -23,7 +23,7 @@ class GlassesTryOn:
         cy = (y1 + y2) // 2
 
         dist = int(np.hypot(x2 - x1, y2 - y1))
-        width = int(dist * 2.2)
+        width = int(dist * 2)
         height = int(width * self.img.shape[0] / self.img.shape[1])
 
         angle = -np.degrees(np.arctan2(y2 - y1, x2 - x1))

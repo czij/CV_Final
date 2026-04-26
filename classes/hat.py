@@ -25,12 +25,12 @@ class HatTryOn:
 
         # 帽子高度
         dist = int(np.hypot(x2 - x1, y2 - y1))
-        hat_width = int(dist * 3.5)#调节帽子大小
-        hat_height = int(hat_width * self.img.shape[0] / self.img.shape[1])
+        hat_width = int(dist * 3)#调节帽子大小
+        hat_height = int(hat_width * self.img.shape[0] / self.img.shape[1]*1.2)
 
         # 帽子位置
         #hair_offsety = int(hat_height * 0.1)   # 头发厚度
-        cy = int(fy - hat_height * 0.6)
+        cy = int(fy - hat_height * 0.75)
 
 
         angle = -np.degrees(np.arctan2(y2 - y1, x2 - x1))
