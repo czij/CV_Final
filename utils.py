@@ -1,0 +1,13 @@
+import cv2
+import numpy as np
+
+def rotate_image(img, angle):
+    h, w = img.shape[:2]
+    center = (w // 2, h // 2)
+    M = cv2.getRotationMatrix2D(center, angle, 1.0)
+    return cv2.warpAffine(img, M, (w, h))
+
+def smooth(prev, curr, alpha=0.7):
+    if prev is None:
+        return curr
+    return int(alpha * prev + (1 - alpha) * curr)
