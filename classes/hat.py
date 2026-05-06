@@ -26,8 +26,13 @@ class HatTryOn:
 
         # ⭐ 用外部 scale 控制大小
         dist = int(np.hypot(x2 - x1, y2 - y1))
-        hat_width = int(dist * scale)
-        hat_height = int(hat_width * self.img.shape[0] / self.img.shape[1] * 1.2)
+        raw_hat_width = dist * scale
+        raw_hat_height = raw_hat_width * self.img.shape[0] / self.img.shape[1] * 1.2
+
+        hat_width = int(smooth(self.prev_width if hasattr(self, 'prev_width') else None, raw_hat_width))
+        hat_height = int(smooth(self.prev_height if hasattr(self, 'prev_height') else None, raw_hat_height))
+        self.prev_width = float(hat_width)
+        self.prev_height = float(hat_height)
 
         # ⭐ 位置（稍微高一点更自然）
         cy = int(fy - hat_height * 0.75)
@@ -38,8 +43,8 @@ class HatTryOn:
             return frame
 
         # 平滑
-        cx = smooth(self.prev_cx, cx)
-        cy = smooth(self.prev_cy, cy)
+        cx = int(smooth(self.prev_cx, cx))
+        cy = int(smooth(self.prev_cy, cy))
         angle = smooth(self.prev_angle, angle)
 
         self.prev_cx, self.prev_cy, self.prev_angle = cx, cy, angle

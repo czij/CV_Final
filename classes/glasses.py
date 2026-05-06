@@ -23,8 +23,14 @@ class GlassesTryOn:
         cy = (y1 + y2) // 2
 
         dist = int(np.hypot(x2 - x1, y2 - y1))
-        width = int(dist * 2)
-        height = int(width * self.img.shape[0] / self.img.shape[1])
+        raw_width = dist * 2.0
+        raw_height = raw_width * self.img.shape[0] / self.img.shape[1]
+
+        # smooth sizes
+        width = int(smooth(self.prev_width if hasattr(self, 'prev_width') else None, raw_width))
+        height = int(smooth(self.prev_height if hasattr(self, 'prev_height') else None, raw_height))
+        self.prev_width = float(width)
+        self.prev_height = float(height)
 
         angle = -np.degrees(np.arctan2(y2 - y1, x2 - x1))
 
@@ -32,8 +38,8 @@ class GlassesTryOn:
             return frame
 
         # 平滑
-        cx = smooth(self.prev_cx, cx)
-        cy = smooth(self.prev_cy, cy)
+        cx = int(smooth(self.prev_cx, cx))
+        cy = int(smooth(self.prev_cy, cy))
         angle = smooth(self.prev_angle, angle)
 
         self.prev_cx, self.prev_cy, self.prev_angle = cx, cy, angle

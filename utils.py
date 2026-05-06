@@ -7,7 +7,7 @@ def rotate_image(img, angle):
     M = cv2.getRotationMatrix2D(center, angle, 1.0)
     return cv2.warpAffine(img, M, (w, h))
 
-def smooth(prev, curr, alpha=0.7):
+def smooth(prev, curr, alpha=0.85):
     if prev is None:
-        return curr
-    return int(alpha * prev + (1 - alpha) * curr)
+        return float(curr)
+    return float(alpha * prev + (1 - alpha) * curr)

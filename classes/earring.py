@@ -26,17 +26,20 @@ class EarringTryOn:
         right_eye = landmarks.landmark[263]
 
         # 原始耳朵位置
-        lx = int(left_ear.x * w)
-        ly = int(left_ear.y * h)
-        rx = int(right_ear.x * w)
-        ry = int(right_ear.y * h)
+        lx = left_ear.x * w
+        ly = left_ear.y * h
+        rx = right_ear.x * w
+        ry = right_ear.y * h
 
         x1, y1 = int(left_eye.x * w), int(left_eye.y * h)
         x2, y2 = int(right_eye.x * w), int(right_eye.y * h)
 
         # ===== 尺寸（稍微小一点更像在后面）=====
-        eye_dist = int(np.hypot(x2 - x1, y2 - y1))
-        size = int(eye_dist * 0.35)
+        eye_dist = np.hypot(x2 - x1, y2 - y1)
+        raw_size = eye_dist * 0.35
+
+        size = int(smooth(self.prev_size if hasattr(self, 'prev_size') else None, raw_size))
+        self.prev_size = float(size)
 
         lh, lw = self.left_img.shape[:2]
         rh, rw = self.right_img.shape[:2]
@@ -45,12 +48,12 @@ class EarringTryOn:
         right_h = int(size * rh / rw)
 
         # ===== ⭐ 往脸里面偏一点（关键，让它像在后面）=====
-        lx = lx - int(size * 0.03)
-        rx = rx + int(size * 0.03)
+        lx = lx - size * 0.03
+        rx = rx + size * 0.03
 
         # ===== 往上/下微调（你可以自己调）=====
-        ly = ly + int(left_h * 0.2)
-        ry = ry + int(right_h * 0.2)
+        ly = ly + left_h * 0.2
+        ry = ry + right_h * 0.2
 
         # ===== 平滑 =====
         lx = smooth(self.prev_lx, lx)
@@ -58,8 +61,8 @@ class EarringTryOn:
         rx = smooth(self.prev_rx, rx)
         ry = smooth(self.prev_ry, ry)
 
-        self.prev_lx, self.prev_ly = lx, ly
-        self.prev_rx, self.prev_ry = rx, ry
+        self.prev_lx, self.prev_ly = float(lx), float(ly)
+        self.prev_rx, self.prev_ry = float(rx), float(ry)
 
         # ===== 位置 =====
         x_left = int(lx - size / 2)
