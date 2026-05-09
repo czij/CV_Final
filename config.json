@@ -1,0 +1,37 @@
+{
+  "current_style": {
+    "hat": 3,
+    "glasses": 1,
+    "earring": 2,
+    "necklace": 2
+  },
+  "params": {
+    "hat": {
+      "size": 4.1000000000000005,
+      "height": -40,
+      "x": 48
+    },
+    "glasses": {
+      "size": 1.3000000000000003,
+      "height": -8,
+      "x": -80
+    },
+    "earring": {
+      "size": 1.0,
+      "height": 0,
+      "x": 0
+    },
+    "necklace": {
+      "size": 1.0,
+      "height": 0,
+      "x": 0
+    }
+  },
+  "show_items": {
+    "hat": true,
+    "glasses": true,
+    "earring": true,
+    "necklace": true
+  },
+  "show_mesh": false
+}
