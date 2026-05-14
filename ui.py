@@ -1,8 +1,15 @@
 import cv2
 import json
 import os
+import time
+import numpy as np
+import subprocess
+import sys
 
 CONFIG_PATH = os.path.join(os.path.dirname(__file__), "config.json")
+ASSETS_DIR = os.path.join(os.path.dirname(__file__), "assets")
+PREVIEW_SIZE = 64
+preview_thumb = None
 
 
 # UI state
@@ -110,6 +117,101 @@ def add_button(frame, label, x, y, w, h, action, active=False):
     buttons.append((x, y, w, h, action))
 
 
+def load_asset_thumbnail(classname, style_id, size=PREVIEW_SIZE):
+    """Load asset image (preserve alpha) and return a square BGRA thumbnail centered on transparent background."""
+    if not classname:
+        return None
+    out_dir = os.path.join(ASSETS_DIR, classname)
+    if classname == 'earring':
+        # prefer left variant
+        candidates = [f"{style_id}_left.png", f"{style_id}_right.png"]
+    else:
+        candidates = [f"{style_id}.png"]
+    img = None
+    for fn in candidates:
+        p = os.path.join(out_dir, fn)
+        if os.path.exists(p):
+            img = cv2.imread(p, cv2.IMREAD_UNCHANGED)
+            if img is not None:
+                break
+    if img is None:
+        return None
+    # ensure BGRA
+    if img.ndim == 2:
+        img = cv2.cvtColor(img, cv2.COLOR_GRAY2BGRA)
+    elif img.shape[2] == 3:
+        b, g, r = cv2.split(img)
+        alpha = np.ones_like(b, dtype=np.uint8) * 255
+        img = cv2.merge([b, g, r, alpha])
+    elif img.shape[2] == 4:
+        pass
+    h, w = img.shape[:2]
+    scale = float(size) / max(w, h)
+    new_w = max(1, int(w * scale))
+    new_h = max(1, int(h * scale))
+    thumb = cv2.resize(img, (new_w, new_h), interpolation=cv2.INTER_AREA)
+    canvas = np.zeros((size, size, 4), dtype=np.uint8)
+    ox = (size - new_w) // 2
+    oy = (size - new_h) // 2
+    canvas[oy:oy+new_h, ox:ox+new_w] = thumb
+    return canvas
+
+
+def create_thumbnail_from_rgba(rgba_bgr, size=PREVIEW_SIZE):
+    """Create a BGRA thumbnail from a BGR or BGRA image (rgba_bgr may be BGR or BGRA)."""
+    if rgba_bgr is None:
+        return None
+    img = rgba_bgr.copy()
+    if img.ndim == 2:
+        img = cv2.cvtColor(img, cv2.COLOR_GRAY2BGRA)
+    if img.shape[2] == 3:
+        b, g, r = cv2.split(img)
+        alpha = np.ones_like(b, dtype=np.uint8) * 255
+        img = cv2.merge([b, g, r, alpha])
+    # resize while keeping aspect ratio
+    h, w = img.shape[:2]
+    scale = float(size) / max(w, h) if max(w, h) > 0 else 1.0
+    new_w = max(1, int(w * scale))
+    new_h = max(1, int(h * scale))
+    thumb = cv2.resize(img, (new_w, new_h), interpolation=cv2.INTER_AREA)
+    canvas = np.zeros((size, size, 4), dtype=np.uint8)
+    ox = (size - new_w) // 2
+    oy = (size - new_h) // 2
+    canvas[oy:oy+new_h, ox:ox+new_w] = thumb
+    return canvas
+
+
+def paste_thumbnail(frame, x, y, thumb):
+    """Paste a BGRA thumbnail onto BGR frame at (x,y) with alpha compositing."""
+    if thumb is None:
+        return
+    th, tw = thumb.shape[:2]
+    fh, fw = frame.shape[:2]
+    if x < 0 or y < 0 or x >= fw or y >= fh:
+        return
+    rw = min(tw, fw - x)
+    rh = min(th, fh - y)
+    if rw <= 0 or rh <= 0:
+        return
+    roi = frame[y:y+rh, x:x+rw]
+    thumb_roi = thumb[0:rh, 0:rw]
+    if thumb_roi.shape[2] == 4:
+        alpha = thumb_roi[:, :, 3].astype(float) / 255.0
+        inv_alpha = 1.0 - alpha
+        for c in range(3):
+            roi[:, :, c] = (thumb_roi[:, :, c].astype(float) * alpha + roi[:, :, c].astype(float) * inv_alpha).astype(np.uint8)
+    else:
+        # no alpha, simple paste
+        frame[y:y+rh, x:x+rw] = thumb_roi[:, :, :3]
+
+
+def load_preview_for_selected():
+    global preview_thumb, selected_item, current_style
+    classname = selected_item if selected_item in ['hat', 'glasses', 'earring', 'necklace', 'shirt'] else 'hat'
+    sid = current_style.get(classname, 1)
+    preview_thumb = load_asset_thumbnail(classname, sid, PREVIEW_SIZE)
+
+
 def draw_ui(frame):
     global buttons
     buttons = []
@@ -145,20 +247,28 @@ def draw_ui(frame):
                 sx += 55
             y += 48
         y += gap
-    add_button(frame, "LM ON", left_x, y, 110, 42,
-               ("toggle_landmarks", True),
-               active=show_landmarks)
-    add_button(frame, "LM OFF", left_x + 125, y, 110, 42,
-               ("toggle_landmarks", False),
-               active=not show_landmarks)
-    y += 60
-    add_button(frame, "ENH ON", left_x, y, 110, 42,
-               ("toggle_enhance", True),
-               active=use_enhancement)
-    add_button(frame, "ENH OFF", left_x + 125, y, 110, 42,
-               ("toggle_enhance", False),
-               active=not use_enhancement)
-    y += 60
+
+    # Upload asset button placed here so it's visible (below accessory list)
+    upload_y = y
+    add_button(frame, "UPLOAD", left_x, upload_y, 230, 42, ("upload",), active=False)
+    y += 48
+
+    # Draw preview thumbnail to the right of the upload button
+    try:
+        tx = left_x + 240
+        ty = upload_y
+        if preview_thumb is None:
+            # attempt to load current asset for selected item
+            load_preview_for_selected()
+        if preview_thumb is not None:
+            # background box
+            cv2.rectangle(frame, (tx - 6, ty - 6), (tx + PREVIEW_SIZE + 6, ty + PREVIEW_SIZE + 6), (40, 40, 40), -1)
+            cv2.rectangle(frame, (tx - 6, ty - 6), (tx + PREVIEW_SIZE + 6, ty + PREVIEW_SIZE + 6), (200, 200, 200), 1)
+            cv2.putText(frame, "Preview", (tx, ty - 10), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (220, 220, 220), 1)
+            paste_thumbnail(frame, tx, ty, preview_thumb)
+    except Exception:
+        pass
+
     right_x = w - 430
     right_y = h - 260
     cv2.putText(frame, f"Adjusting: {selected_item.capitalize()}",
@@ -208,6 +318,11 @@ def handle_click(event, x, y, flags, param):
                 item, sid = action[1], action[2]
                 current_style[item] = sid
                 selected_item = item
+                # update preview when style changes
+                try:
+                    load_preview_for_selected()
+                except Exception:
+                    pass
                 if _change_callback:
                     _change_callback()
                 save_config()
@@ -223,12 +338,80 @@ def handle_click(event, x, y, flags, param):
                 elif key == "x":
                     params[selected_item]["x"] += 8 * direction
                 save_config()
+            elif action[0] == "upload":
+                # open native file dialog to select image, then process and save
+                pth = None
+                # On macOS use native AppleScript file chooser to avoid tkinter-related crashes
+                if sys.platform == 'darwin':
+                    try:
+                        cmd = ['osascript', '-e', 'POSIX path of (choose file with prompt "Select image" of type {"public.png","public.jpeg","public.jpg","public.tiff","public.bmp"})']
+                        p = subprocess.run(cmd, capture_output=True, text=True)
+                        if p.returncode == 0:
+                            pth = p.stdout.strip()
+                            if pth == '':
+                                pth = None
+                    except Exception:
+                        pth = None
+                else:
+                    # fallback to tkinter on other platforms
+                    import tkinter as tk
+                    from tkinter import filedialog
+                    root = tk.Tk(); root.withdraw()
+                    pth = filedialog.askopenfilename(filetypes=[('Image','*.png;*.jpg;*.jpeg;*.bmp;*.tif;*.tiff')])
+                try:
+                    if pth:
+                        from tools.prepare_asset import remove_white_background_bgr, save_output, ASSETS_DIR as TA_ASSETS_DIR
+                        img = cv2.imread(pth, cv2.IMREAD_COLOR)
+                        if img is None:
+                            set_error('Failed to read image')
+                        else:
+                            rgba, mask = remove_white_background_bgr(img)
+                            classname = selected_item if selected_item in ['hat','glasses','earring','necklace','shirt'] else 'hat'
+                            style_id = current_style.get(classname, 1)
+                            out_dir = os.path.join(TA_ASSETS_DIR, classname)
+                            os.makedirs(out_dir, exist_ok=True)
+                            # overwrite current selected style
+                            if classname == 'earring':
+                                # save as both left/right variants
+                                out_left = os.path.join(out_dir, f"{style_id}_left.png")
+                                out_right = os.path.join(out_dir, f"{style_id}_right.png")
+                                save_output(rgba, out_left, crop_mask=mask, crop_padding=8)
+                                save_output(rgba, out_right, crop_mask=mask, crop_padding=8)
+                                set_error(f'Overwrote earring id {style_id}')
+                                # create preview from rgba
+                                try:
+                                    preview_thumb = create_thumbnail_from_rgba(rgba, PREVIEW_SIZE)
+                                except Exception:
+                                    preview_thumb = None
+                            else:
+                                out_path = os.path.join(out_dir, f"{style_id}.png")
+                                save_output(rgba, out_path, crop_mask=mask, crop_padding=8)
+                                set_error(f'Overwrote {classname} id {style_id}.png')
+                                try:
+                                    preview_thumb = create_thumbnail_from_rgba(rgba, PREVIEW_SIZE)
+                                except Exception:
+                                    preview_thumb = None
+                            if _change_callback:
+                                _change_callback()
+                finally:
+                    # destroy tkinter root if it was created
+                    try:
+                        if 'root' in locals():
+                            root.destroy()
+                    except Exception:
+                        pass
+                save_config()
             break
 
 
 def init_ui(window_name, change_callback=None):
     set_change_callback(change_callback)
     load_config()
+    # load preview for current selection
+    try:
+        load_preview_for_selected()
+    except Exception:
+        pass
     cv2.namedWindow(window_name, cv2.WINDOW_NORMAL)
     cv2.setMouseCallback(window_name, handle_click)
 

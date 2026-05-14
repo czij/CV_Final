@@ -1,6 +1,6 @@
 {
   "current_style": {
-    "hat": 5,
+    "hat": 4,
     "glasses": 3,
     "earring": 3,
     "necklace": 1
@@ -33,8 +33,8 @@
     "earring": false,
     "necklace": true
   },
-  "show_landmarks": false,
+  "show_landmarks": true,
   "use_enhancement": false,
-  "enhance_grayscale": false,
-  "use_enhancement_max": false
+  "enhance_grayscale": true,
+  "use_enhancement_max": true
 }

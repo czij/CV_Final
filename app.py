@@ -1,11 +1,15 @@
-from flask import Flask, Response
+from flask import Flask, Response, request, jsonify, redirect, url_for
 import cv2
+import os
 
 from detector import FaceDetector
 from classes.glasses import GlassesTryOn
 from classes.hat import HatTryOn
 from classes.earring import EarringTryOn
 from overlay import apply_face_occlusion
+from tools.prepare_asset import remove_white_background_bgr, save_output, ASSETS_DIR
+import time
+import numpy as np
 
 app = Flask(__name__)
 
@@ -125,6 +129,23 @@ def index():
         <button onclick="fetch('/hat_scale/up')">+</button>
         <button onclick="fetch('/hat_scale/down')">-</button>
 
+        <br><br>
+
+        <h3>Upload white-background asset</h3>
+        <form action="/upload" method="post" enctype="multipart/form-data">
+            <input type="file" name="file" accept="image/*" required><br>
+            Class: <select name="class">
+                <option value="hat">Hat</option>
+                <option value="glasses">Glasses</option>
+                <option value="earring">Earring</option>
+                <option value="necklace">Necklace</option>
+                <option value="shirt">Shirt</option>
+            </select><br>
+            Name (optional): <input type="text" name="name"><br>
+            Crop to object: <input type="checkbox" name="crop" value="1"><br>
+            <button type="submit">Upload & Process</button>
+        </form>
+
     </body>
     </html>
     """
@@ -168,6 +189,30 @@ def adjust_hat(action):
         hat_scale = max(1.0, hat_scale - 0.2)
 
     return "OK"
+
+@app.route('/upload', methods=['POST'])
+def upload():
+    file = request.files.get('file')
+    if not file:
+        return jsonify({'error': 'no file provided'}), 400
+    classname = request.form.get('class', 'hat')
+    name = request.form.get('name')
+    crop = bool(request.form.get('crop'))
+    data = file.read()
+    arr = np.frombuffer(data, dtype=np.uint8)
+    img = cv2.imdecode(arr, cv2.IMREAD_COLOR)
+    if img is None:
+        return jsonify({'error': 'failed to decode image'}), 400
+    rgba, mask = remove_white_background_bgr(img)
+    if not name:
+        name = str(int(time.time()))
+    out_dir = os.path.join(ASSETS_DIR, classname)
+    os.makedirs(out_dir, exist_ok=True)
+    out_path = os.path.join(out_dir, f"{name}.png")
+    save_output(rgba, out_path, crop_mask=mask if crop else None, crop_padding=8)
+    # reload assets so running app sees the new file
+    load_assets()
+    return jsonify({'saved': out_path})
 
 # ===== 启动 =====
 if __name__ == "__main__":
