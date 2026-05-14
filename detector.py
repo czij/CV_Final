@@ -146,4 +146,21 @@ class FaceDetector:
         mapping[454] = (rx_ear_x, rx_ear_y)
         nose_x, nose_y = float(lm68[30][0]), float(lm68[30][1])
         mapping[1] = (nose_x, nose_y)
-        return LandmarksProxy(mapping, w, h, lm68=lm68), None, img_for_use
+
+        # approximate shoulder positions based on ear x/y and face height
+        # place shoulders slightly outward and well below the ear/jawline
+        left_sh_x = lx_ear_x - face_h * 0.45
+        left_sh_y = lx_ear_y + face_h * 0.9
+        right_sh_x = rx_ear_x + face_h * 0.45
+        right_sh_y = rx_ear_y + face_h * 0.9
+        # clamp to image bounds
+        left_sh_x = max(0.0, min(left_sh_x, float(w - 1)))
+        left_sh_y = max(0.0, min(left_sh_y, float(h - 1)))
+        right_sh_x = max(0.0, min(right_sh_x, float(w - 1)))
+        right_sh_y = max(0.0, min(right_sh_y, float(h - 1)))
+        mapping[11] = (left_sh_x, left_sh_y)
+        mapping[12] = (right_sh_x, right_sh_y)
+
+        proxy = LandmarksProxy(mapping, w, h, lm68=lm68)
+        # return both face landmarks and a pose-like proxy (so necklace uses shoulder points)
+        return proxy, proxy, img_for_use

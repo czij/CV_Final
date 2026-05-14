@@ -231,3 +231,25 @@ def init_ui(window_name, change_callback=None):
     load_config()
     cv2.namedWindow(window_name, cv2.WINDOW_NORMAL)
     cv2.setMouseCallback(window_name, handle_click)
+
+
+def draw_landmarks(frame, landmarks, color=(0, 220, 0)):
+    """Draw normalized landmarks onto the frame.
+    If the detector provides lm68 (list of 68 normalized points), draw those.
+    Otherwise draw non-zero entries from landmarks.landmark (MediaPipe-like proxy).
+    """
+    if not landmarks:
+        return
+    h, w = frame.shape[:2]
+    if hasattr(landmarks, 'lm68') and landmarks.lm68:
+        for i, lm in enumerate(landmarks.lm68):
+            lx = float(lm.x); ly = float(lm.y)
+            px = int(lx * w); py = int(ly * h)
+            cv2.circle(frame, (px, py), 3, color, -1)
+        return
+    for lm in landmarks.landmark:
+        lx = float(lm.x); ly = float(lm.y)
+        if lx == 0.0 and ly == 0.0:
+            continue
+        px = int(lx * w); py = int(ly * h)
+        cv2.circle(frame, (px, py), 2, color, -1)
