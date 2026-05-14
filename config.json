@@ -33,5 +33,8 @@
     "earring": false,
     "necklace": true
   },
-  "show_landmarks": false
+  "show_landmarks": false,
+  "use_enhancement": false,
+  "enhance_grayscale": false,
+  "use_enhancement_max": false
 }
