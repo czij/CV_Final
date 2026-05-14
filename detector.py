@@ -20,7 +20,7 @@ class LandmarksProxy:
     """A minimal MediaPipe-like proxy providing .landmark list access.
     We create a list of length 468 and fill only indices we can approximate from 68-point output.
     """
-    def __init__(self, mapping, img_w, img_h):
+    def __init__(self, mapping, img_w, img_h, lm68=None):
         # initialize with zeros to avoid index errors in existing code
         self.landmark = [Landmark(x=0.0, y=0.0) for _ in range(468)]
         for idx, (px, py) in mapping.items():
@@ -31,6 +31,18 @@ class LandmarksProxy:
             ny = min(max(ny, 0.0), 1.0)
             self.landmark[idx].x = nx
             self.landmark[idx].y = ny
+
+        # optionally expose the original 68-point landmarks normalized (for visualization)
+        if lm68 is not None:
+            self.lm68 = []
+            for (px, py) in lm68:
+                nx = float(px) / float(img_w)
+                ny = float(py) / float(img_h)
+                nx = min(max(nx, 0.0), 1.0)
+                ny = min(max(ny, 0.0), 1.0)
+                self.lm68.append(Landmark(x=nx, y=ny))
+        else:
+            self.lm68 = None
 
     def __bool__(self):
         # truthy if any non-zero landmark
@@ -163,4 +175,4 @@ class FaceDetector:
         mapping[1] = (nose_x, nose_y)
 
         # Return face landmarks proxy and None for pose (to match prior MediaPipe API)
-        return LandmarksProxy(mapping, w, h), None
+        return LandmarksProxy(mapping, w, h, lm68=lm68), None

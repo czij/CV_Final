@@ -32,6 +32,48 @@ load_objects()
 # initialize UI window and set mouse callback via ui module
 ui.init_ui(WINDOW_NAME, load_objects)
 
+def draw_landmarks(frame, landmarks, color=(0, 220, 0)):
+    """Draw normalized landmarks onto the frame.
+    If the detector provides lm68 (list of 68 normalized points), draw those (all detected points).
+    Otherwise draw non-zero entries from landmarks.landmark (MediaPipe-like proxy).
+    """
+    if not landmarks:
+        return
+    h, w = frame.shape[:2]
+
+    # prefer lm68 (full 68 points) if available
+    if hasattr(landmarks, 'lm68') and landmarks.lm68:
+        for i, lm in enumerate(landmarks.lm68):
+            try:
+                lx = float(lm.x)
+                ly = float(lm.y)
+            except Exception:
+                continue
+            px = int(lx * w)
+            py = int(ly * h)
+            cv2.circle(frame, (px, py), 3, color, -1)
+            # draw small index labels for first few points for debugging
+            if i < 10:
+                cv2.putText(frame, str(i), (px + 4, py + 4),
+                            cv2.FONT_HERSHEY_SIMPLEX, 0.35, color, 1)
+        return
+
+    # fallback: draw any non-zero landmarks in proxy.landmark
+    for i, lm in enumerate(landmarks.landmark):
+        try:
+            lx = float(lm.x)
+            ly = float(lm.y)
+        except Exception:
+            continue
+        if lx == 0.0 and ly == 0.0:
+            continue
+        px = int(lx * w)
+        py = int(ly * h)
+        cv2.circle(frame, (px, py), 2, color, -1)
+        if i % 50 == 0:
+            cv2.putText(frame, str(i), (px + 4, py + 4),
+                        cv2.FONT_HERSHEY_SIMPLEX, 0.35, color, 1)
+
 while True:
     ret, frame = cap.read()
     if not ret:
@@ -78,6 +120,10 @@ while True:
                 scale=ui.params["hat"]["size"],
                 y_offset=ui.params["hat"]["height"]
             )
+
+    # draw landmarks on top of accessories if enabled in UI
+    if ui.show_landmarks and face_landmarks:
+        draw_landmarks(frame, face_landmarks, color=(0, 255, 0))
 
     ui.draw_ui(frame)
 

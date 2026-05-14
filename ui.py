@@ -34,6 +34,9 @@ show_items = {
     "necklace": True,
 }
 
+# whether to draw detected landmarks on face
+show_landmarks = False
+
 selected_item = "hat"
 expanded_item = None
 buttons = []
@@ -44,7 +47,7 @@ error_message = None
 
 
 def load_config():
-    global current_style, params, show_items
+    global current_style, params, show_items, show_landmarks
     if not os.path.exists(CONFIG_PATH):
         return
     try:
@@ -59,6 +62,8 @@ def load_config():
                     params[k].update(v)
         if 'show_items' in cfg:
             show_items.update(cfg['show_items'])
+        if 'show_landmarks' in cfg:
+            show_landmarks = bool(cfg['show_landmarks'])
     except Exception:
         # ignore load errors
         pass
@@ -70,6 +75,7 @@ def save_config():
             'current_style': current_style,
             'params': params,
             'show_items': show_items,
+            'show_landmarks': show_landmarks,
         }
         with open(CONFIG_PATH, 'w', encoding='utf-8') as f:
             json.dump(cfg, f, indent=2, ensure_ascii=False)
@@ -162,6 +168,14 @@ def draw_ui(frame):
 
         y += gap
 
+    # landmark toggle buttons
+    add_button(frame, "LM ON", left_x, y, 110, 42,
+               ("toggle_landmarks", True),
+               active=show_landmarks)
+    add_button(frame, "LM OFF", left_x + 125, y, 110, 42,
+               ("toggle_landmarks", False),
+               active=not show_landmarks)
+    y += 60
 
     right_x = w - 430
     right_y = h - 260
@@ -208,6 +222,12 @@ def handle_click(event, x, y, flags, param):
                 item, value = action[1], action[2]
                 show_items[item] = value
                 selected_item = item
+                save_config()
+
+            elif action[0] == "toggle_landmarks":
+                value = action[1]
+                global show_landmarks
+                show_landmarks = bool(value)
                 save_config()
 
             elif action[0] == "style":
