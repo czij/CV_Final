@@ -41,17 +41,74 @@ class LandmarksProxy:
         return False
 
 
+def _gaussian_kernel(ksize, sigma):
+    # ensure odd kernel size
+    if ksize % 2 == 0:
+        ksize += 1
+    half = ksize // 2
+    x = np.arange(-half, half + 1, dtype=np.float32)
+    if sigma is None or sigma <= 0:
+        # heuristic similar to OpenCV default when sigma==0
+        sigma = 0.3 * ((ksize - 1) * 0.5 - 1) + 0.8
+    g = np.exp(-(x ** 2) / (2.0 * sigma * sigma))
+    g /= g.sum()
+    return g.astype(np.float32)
+
+
 def _gaussian_blur(img, ksize=(3, 3), sigma=0):
-    kx, ky = ksize
-    if kx % 2 == 0:
-        kx += 1
-    if ky % 2 == 0:
-        ky += 1
-    return cv2.GaussianBlur(img, (kx, ky), sigma)
+    """Lightweight approximate Gaussian blur optimized for small kernels.
+    - For ksize <= 5 we use a fixed separable-like kernel implemented via
+      vectorized image shifts (no Python loops over pixels).
+    - This is an approximation but fast and avoids heavy computation.
+    """
+    # normalize input
+    if isinstance(ksize, int):
+        kx = ky = int(ksize)
+    else:
+        kx, ky = ksize
+    if kx <= 3 and ky <= 3:
+        # 3x3 Gaussian-like kernel: [1 2 1; 2 4 2; 1 2 1] / 16
+        kernel = np.array([[1, 2, 1], [2, 4, 2], [1, 2, 1]], dtype=np.float32) / 16.0
+    else:
+        # 5x5 approximate Gaussian kernel
+        kernel = np.array([
+            [1, 4, 6, 4, 1],
+            [4, 16, 24, 16, 4],
+            [6, 24, 36, 24, 6],
+            [4, 16, 24, 16, 4],
+            [1, 4, 6, 4, 1]
+        ], dtype=np.float32)
+        kernel /= kernel.sum()
+    kh, kw = kernel.shape
+    pad_h = kh // 2
+    pad_w = kw // 2
+    # pad using reflect to mimic OpenCV behavior
+    if img.ndim == 3:
+        padded = np.pad(img, ((pad_h, pad_h), (pad_w, pad_w), (0, 0)), mode='reflect').astype(np.float32)
+        out = np.zeros_like(img, dtype=np.float32)
+        # vectorized sum of weighted shifts: iterate over kernel positions but not per-pixel
+        for i in range(kh):
+            for j in range(kw):
+                if kernel[i, j] == 0:
+                    continue
+                wgt = kernel[i, j]
+                out += wgt * padded[i:i + img.shape[0], j:j + img.shape[1], :]
+        return np.clip(out, 0, 255).astype(img.dtype)
+    else:
+        padded = np.pad(img, ((pad_h, pad_h), (pad_w, pad_w)), mode='reflect').astype(np.float32)
+        out = np.zeros_like(img, dtype=np.float32)
+        for i in range(kh):
+            for j in range(kw):
+                if kernel[i, j] == 0:
+                    continue
+                wgt = kernel[i, j]
+                out += wgt * padded[i:i + img.shape[0], j:j + img.shape[1]]
+        return np.clip(out, 0, 255).astype(img.dtype)
 
 
 def _unsharp_mask(img, amount=0.7, sigma=1.0, threshold=5):
-    blurred = cv2.GaussianBlur(img, (0, 0), sigma)
+    # use the lightweight gaussian blur implementation
+    blurred = _gaussian_blur(img, ksize=(3, 3), sigma=sigma)
     sharpen = cv2.addWeighted(img, 1.0 + amount, blurred, -amount, 0)
     if threshold > 0:
         gray_img = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)

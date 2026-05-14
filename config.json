@@ -1,7 +1,7 @@
 {
   "current_style": {
     "hat": 5,
-    "glasses": 1,
+    "glasses": 3,
     "earring": 3,
     "necklace": 1
   },
@@ -18,8 +18,8 @@
     },
     "earring": {
       "size": 0.9,
-      "height": 104,
-      "x": 8
+      "height": 72,
+      "x": 24
     },
     "necklace": {
       "size": 1.1,
@@ -29,12 +29,12 @@
   },
   "show_items": {
     "hat": true,
-    "glasses": false,
-    "earring": true,
+    "glasses": true,
+    "earring": false,
     "necklace": true
   },
   "show_landmarks": false,
   "use_enhancement": false,
-  "enhance_grayscale": true,
-  "use_enhancement_max": true
+  "enhance_grayscale": false,
+  "use_enhancement_max": false
 }

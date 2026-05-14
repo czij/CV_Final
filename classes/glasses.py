@@ -12,6 +12,9 @@ class GlassesTryOn:
         self.prev_angle = None
         self.prev_width = None
         self.prev_height = None
+        # rotation cache to avoid recomputing rotated image every frame
+        self._rotated_cache = None
+        self._cache_angle = None
 
     def _normalize_angle(self, ang):
         # normalize to [-180, 180)
@@ -67,7 +70,11 @@ class GlassesTryOn:
 
         self.prev_cx, self.prev_cy, self.prev_angle = cx, cy, angle
 
-        rotated = rotate_image(self.img, angle)
+        # rotate only if angle changed sufficiently
+        if self._cache_angle is None or abs(angle - self._cache_angle) > 0.5:
+            self._rotated_cache = rotate_image(self.img, angle, method='nearest')
+            self._cache_angle = angle
+        rotated = self._rotated_cache
 
         x = int(cx - width / 2)
         y = int(cy - height / 2)

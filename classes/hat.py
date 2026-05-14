@@ -12,6 +12,8 @@ class HatTryOn:
         self.prev_angle = None
         self.prev_width = None
         self.prev_height = None
+        self._rotated_cache = None
+        self._cache_angle = None
 
     def apply(self, frame, landmarks, scale=3.0, y_offset=0):
         h, w, _ = frame.shape
@@ -48,7 +50,10 @@ class HatTryOn:
 
         self.prev_cx, self.prev_cy, self.prev_angle = cx, cy, angle
 
-        rotated = rotate_image(self.img, angle)
+        if self._cache_angle is None or abs(angle - self._cache_angle) > 0.5:
+            self._rotated_cache = rotate_image(self.img, angle, method='nearest')
+            self._cache_angle = angle
+        rotated = self._rotated_cache
 
         x = int(cx - hat_width / 2)
         y = int(cy)
